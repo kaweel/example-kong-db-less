@@ -1,0 +1,72 @@
+services:
+  kong:
+    image: kong:3.6
+    container_name: kong
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+    ports:
+      - "8000:8000"   # proxy
+      - "8001:8001"   # admin API
+    volumes:
+      - ./kong.yml:/kong/kong.yml:ro
+    depends_on:
+      - monolith-a-dev
+      - monolith-a-sit
+      - monolith-b-dev
+      - monolith-b-sit
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+
+  monolith-a-dev:
+    image: python:3.12-alpine
+    container_name: monolith-a-dev
+    environment:
+      SERVICE_NAME: monolith-a-dev
+      PORT: "8080"
+    volumes:
+      - ./mock_server.py:/app/mock_server.py:ro
+    command: python /app/mock_server.py
+    working_dir: /app
+
+  monolith-a-sit:
+    image: python:3.12-alpine
+    container_name: monolith-a-sit
+    environment:
+      SERVICE_NAME: monolith-a-sit
+      PORT: "8080"
+    volumes:
+      - ./mock_server.py:/app/mock_server.py:ro
+    command: python /app/mock_server.py
+    working_dir: /app
+
+  monolith-b-dev:
+    image: python:3.12-alpine
+    container_name: monolith-b-dev
+    environment:
+      SERVICE_NAME: monolith-b-dev
+      PORT: "8080"
+    volumes:
+      - ./mock_server.py:/app/mock_server.py:ro
+    command: python /app/mock_server.py
+    working_dir: /app
+
+  monolith-b-sit:
+    image: python:3.12-alpine
+    container_name: monolith-b-sit
+    environment:
+      SERVICE_NAME: monolith-b-sit
+      PORT: "8080"
+    volumes:
+      - ./mock_server.py:/app/mock_server.py:ro
+    command: python /app/mock_server.py
+    working_dir: /app

@@ -1,0 +1,122 @@
+_format_version: "3.0"
+_transform: true
+
+# ── How strip_path works here ─────────────────────────────────────────────────
+#
+#  Service URL  :  http://monolith-a-dev:8081/v1/service-a   ← base path baked in
+#  Route path   :  /dev/v1/service-a                          ← full client prefix
+#  strip_path   :  true                                       ← strips the route path
+#
+#  Client sends :  GET /dev/v1/service-a
+#  Kong strips  :  /dev/v1/service-a  →  (empty remainder)
+#  Upstream gets:  GET /v1/service-a                          ← clean path ✓
+#
+#  Client sends :  GET /dev/v1/service-a/users/123
+#  Kong strips  :  /dev/v1/service-a  →  /users/123
+#  Upstream gets:  GET /v1/service-a/users/123                ← clean path ✓
+#
+# ── ACL enforcement ───────────────────────────────────────────────────────────
+#
+#  Both key-auth and acl plugins are required:
+#    - key-auth  identifies which consumer is making the request
+#    - acl       checks that consumer's group against the route's allow-list
+#
+#  /dev/* routes → allow group "dev" only
+#  /sit/* routes → allow group "sit" only
+#
+#  consumer-dev   → group: dev         → can reach /dev/*, blocked on /sit/*
+#  consumer-sit   → group: sit         → can reach /sit/*, blocked on /dev/*
+#  consumer-admin → groups: dev + sit  → can reach both
+#
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── service-a ──────────────────────────────────────────────────────────────
+
+  - name: svc-a-dev
+    # Embedding /v1/service-a in the URL means Kong appends any remaining path
+    # segments (after stripping the route prefix) to this base path.
+    url: http://monolith-a-dev:8080/v1/service-a
+    routes:
+      - name: route-dev-service-a
+        paths:
+          - /dev/v1/service-a
+        strip_path: true
+        plugins:
+          - name: acl
+            config:
+              allow:
+                - dev
+
+  - name: svc-a-sit
+    url: http://monolith-a-sit:8080/v1/service-a
+    routes:
+      - name: route-sit-service-a
+        paths:
+          - /sit/v1/service-a
+        strip_path: true
+        plugins:
+          - name: acl
+            config:
+              allow:
+                - sit
+
+  # ── service-b ──────────────────────────────────────────────────────────────
+
+  - name: svc-b-dev
+    url: http://monolith-b-dev:8080/v1/service-b
+    routes:
+      - name: route-dev-service-b
+        paths:
+          - /dev/v1/service-b
+        strip_path: true
+        plugins:
+          - name: acl
+            config:
+              allow:
+                - dev
+
+  - name: svc-b-sit
+    url: http://monolith-b-sit:8080/v1/service-b
+    routes:
+      - name: route-sit-service-b
+        paths:
+          - /sit/v1/service-b
+        strip_path: true
+        plugins:
+          - name: acl
+            config:
+              allow:
+                - sit
+
+# ── Consumers ─────────────────────────────────────────────────────────────────
+
+consumers:
+  - username: consumer-dev
+    keyauth_credentials:
+      - key: dev-api-key-123
+    acls:
+      - group: dev
+
+  - username: consumer-sit
+    keyauth_credentials:
+      - key: sit-api-key-123
+    acls:
+      - group: sit
+
+  - username: consumer-admin
+    keyauth_credentials:
+      - key: admin-api-key-123
+    acls:
+      - group: dev
+      - group: sit
+
+# ── Global plugins ────────────────────────────────────────────────────────────
+
+plugins:
+  - name: key-auth
+    config:
+      hide_credentials: true
+      key_names:
+        - x-api-key
